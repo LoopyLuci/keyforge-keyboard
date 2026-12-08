@@ -17,6 +17,12 @@ object VoiceLink {
     const val VOICE_PACKAGE = "io.loopyluci.keyforge.voice"
     const val REPO = "keyforge-voice"
 
+    /** Result key used when Voice sends a finished dictation back to the Keyboard. */
+    object KeyForgeVoice {
+        const val RESULT_TEXT = "text"
+        const val EXTRA_RESULT_RECEIVER = "result_receiver"
+    }
+
     data class Status(val installed: Boolean, val versionName: String?, val versionCode: Int)
 
     fun status(context: Context): Status {

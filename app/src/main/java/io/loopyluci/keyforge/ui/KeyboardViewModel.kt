@@ -1,20 +1,18 @@
 package io.loopyluci.keyforge.ui
 
 import android.app.Application
-import android.content.BroadcastReceiver
-import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.ResultReceiver
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import io.loopyluci.keyforge.domain.*
-import kotlinx.coroutines.flow.MutableSharedFlow
+import io.loopyluci.keyforge.voice.VoiceLink
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 data class KeyboardUiState(
@@ -40,41 +38,12 @@ class KeyboardViewModel(
 
     private var isPassword = false
 
-    /** Results sent back by the KeyForge Voice app. */
-    val results: SharedFlow<String> = MutableSharedFlow(extraBufferCapacity = 8)
-
-    private val voiceReceiver = object : BroadcastReceiver() {
-        override fun onReceive(ctx: Context?, intent: Intent?) {
-            val text = intent?.getStringExtra("text") ?: return
-            if (text.isNotBlank()) {
-                composing.commitWord(text)
-                _uiState.value = _uiState.value.copy(voiceWaiting = false, voiceError = null)
-            }
-        }
-    }
-
-    private var voiceReceiverRegistered = false
-
-    private fun ensureReceiver() {
-        if (voiceReceiverRegistered) return
-        val ctx = getApplication<Application>()
-        runCatching {
-            ContextCompat.registerReceiver(
-                ctx, voiceReceiver,
-                IntentFilter("io.loopyluci.keyforge.VOICE_RESULT"),
-                ContextCompat.RECEIVER_NOT_EXPORTED
-            )
-            voiceReceiverRegistered = true
-        }
-    }
-
     fun onStartInput(attribute: EditorInfo?) {
         composing.reset()
         isPassword = (attribute?.inputType ?: 0).let {
             (it and InputType.TYPE_MASK_VARIATION) == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
                     (it and InputType.TYPE_MASK_VARIATION) == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
         }
-        ensureReceiver()
         refreshState()
     }
 
@@ -143,8 +112,9 @@ class KeyboardViewModel(
 
     /**
      * Hands dictation off to the KeyForge Voice app. The keyboard stays
-     * lightweight; Voice owns the speech engine and model packs. When the user
-     * finishes, Voice broadcasts the result back and it is inserted.
+     * lightweight; Voice owns the speech engine and model packs. We pass a
+     * ResultReceiver through the launch intent (the correct cross-app result
+     * channel) so the finished dictation is delivered back and inserted.
      */
     fun toggleDictation() {
         val st = uiState.value
@@ -160,9 +130,21 @@ class KeyboardViewModel(
         }
 
         _uiState.value = st.copy(voiceWaiting = true, voiceError = null)
+        val resultReceiver = object : ResultReceiver(Handler(Looper.getMainLooper())) {
+            override fun onReceiveResult(resultCode: Int, data: Bundle?) {
+                val text = data?.getString(VoiceLink.KeyForgeVoice.RESULT_TEXT)
+                if (!text.isNullOrBlank()) {
+                    composing.commitWord(text)
+                    _uiState.value = _uiState.value.copy(voiceWaiting = false, voiceError = null)
+                } else {
+                    _uiState.value = _uiState.value.copy(voiceWaiting = false)
+                }
+            }
+        }
         val intent = Intent("io.loopyluci.keyforge.voice.DICTATE").apply {
             setClassName("io.loopyluci.keyforge.voice", "io.loopyluci.keyforge.voice.VoiceMainActivity")
             putExtra("from_keyboard", true)
+            putExtra(VoiceLink.KeyForgeVoice.EXTRA_RESULT_RECEIVER, resultReceiver)
         }
         runCatching { ctx.startActivity(intent) }
             .onFailure {
@@ -171,9 +153,6 @@ class KeyboardViewModel(
     }
 
     override fun onCleared() {
-        if (voiceReceiverRegistered) {
-            runCatching { getApplication<Application>().unregisterReceiver(voiceReceiver) }
-        }
         super.onCleared()
     }
 
