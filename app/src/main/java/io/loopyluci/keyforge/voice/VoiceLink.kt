@@ -40,12 +40,18 @@ object VoiceLink {
         runCatching { context.startActivity(intent) }
     }
 
-    /** Latest Voice release, or null if up to date / offline. */
+    /** Latest Voice release, or null if up to date / offline. When Voice is not
+     *  installed (versionCode 0) the latest release is still returned so the
+     *  Keyboard can offer to install it. */
     suspend fun latest(context: Context): UpdateInfo? = withContext(Dispatchers.IO) {
         val current = status(context).versionCode
-        if (current <= 0) return@withContext null
-        val info = UpdateManager.check(context, REPO) ?: return@withContext null
-        if (info.versionCode <= current) null else info
+        if (current > 0) {
+            val info = UpdateManager.check(context, REPO) ?: return@withContext null
+            if (info.versionCode <= current) null else info
+        } else {
+            // Not installed: hand back the latest release so it can be installed.
+            UpdateManager.check(context, REPO)
+        }
     }
 
     /** Downloads the latest Voice APK and launches the system installer. */
