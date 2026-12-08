@@ -81,28 +81,28 @@ object UpdateActions {
         val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK
         // ACTION_VIEW with the package-archive MIME type opens the system
         // installer with a Confirm button — the most reliable path across
-        // devices (including Fire/Kindle). ACTION_INSTALL_PACKAGE is tried
-        // first for silent-style installs where the installer resolves.
+        // devices (including Fire/Kindle). Do NOT pre-check with
+        // queryIntentActivities: on targetSdk 35+ package visibility hides
+        // the system installer and yields a false negative.
         val viewIntent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, "application/vnd.android.package-archive")
             addFlags(flags)
         }
-        val installIntent = Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
-            setDataAndType(uri, "application/vnd.android.package-archive")
-            addFlags(flags)
-        }
         return try {
-            if (context.packageManager.queryIntentActivities(viewIntent, 0).isNotEmpty()) {
-                context.startActivity(viewIntent)
-                true
-            } else if (context.packageManager.queryIntentActivities(installIntent, 0).isNotEmpty()) {
+            context.startActivity(viewIntent)
+            true
+        } catch (e: Exception) {
+            // Fall back to the explicit install action.
+            val installIntent = Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(flags)
+            }
+            try {
                 context.startActivity(installIntent)
                 true
-            } else {
+            } catch (e2: Exception) {
                 false
             }
-        } catch (e: Exception) {
-            false
         }
     }
 
