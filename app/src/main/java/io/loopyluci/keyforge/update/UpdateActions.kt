@@ -78,13 +78,29 @@ object UpdateActions {
      *  falls back to the system install prompt. */
     fun install(context: Context, apk: File): Boolean {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apk)
-        val intent = Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
-            setDataAndType(uri, "application/octet-stream")
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK
+        // ACTION_VIEW with the package-archive MIME type opens the system
+        // installer with a Confirm button — the most reliable path across
+        // devices (including Fire/Kindle). ACTION_INSTALL_PACKAGE is tried
+        // first for silent-style installs where the installer resolves.
+        val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(flags)
+        }
+        val installIntent = Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(flags)
         }
         return try {
-            context.startActivity(intent)
-            true
+            if (context.packageManager.queryIntentActivities(viewIntent, 0).isNotEmpty()) {
+                context.startActivity(viewIntent)
+                true
+            } else if (context.packageManager.queryIntentActivities(installIntent, 0).isNotEmpty()) {
+                context.startActivity(installIntent)
+                true
+            } else {
+                false
+            }
         } catch (e: Exception) {
             false
         }
