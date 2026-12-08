@@ -5,21 +5,58 @@ interface PredictionEngine {
     fun learn(word: String)
 }
 
-class TriePredictionEngine(dictionary: List<String>) : PredictionEngine {
+class TriePredictionEngine(
+    dictionary: List<String>,
+    private val personal: PersonalWordStore = InMemoryPersonalWordStore(),
+) : PredictionEngine {
 
     private class Node {
         val children = mutableMapOf<Char, Node>()
         var word: String? = null
     }
 
+    private val baseDictionary: List<String> = dictionary.map { it.trim().lowercase() }.filter { it.isNotEmpty() }
     private val root = Node()
     private val dictionaryIndex = LinkedHashMap<String, Int>()
     private val personalCounts = HashMap<String, Int>()
+    private val learnedWords = mutableSetOf<String>()
     private var nextIndex = 0
 
     init {
-        for (raw in dictionary) {
-            insert(raw.trim().lowercase())
+        val learned = personal.counts()
+        learnedWords.addAll(learned.keys.filter { it.length >= 2 })
+        buildTrie(learned)
+        // React to external changes (e.g. Settings "Clear learned words") so the
+        // live keyboard reflects them without an IME restart.
+        personal.watch { onStoreChanged() }
+    }
+
+    /** Rebuilds the trie from the base dictionary plus the given learned counts. */
+    private fun buildTrie(counts: Map<String, Int>) {
+        root.children.clear()
+        dictionaryIndex.clear()
+        personalCounts.clear()
+        learnedWords.clear()
+        nextIndex = 0
+        counts.forEach { (word, c) ->
+            if (word.length >= 2) {
+                learnedWords += word
+                personalCounts[word] = c
+                insert(word)
+            }
+        }
+        for (raw in baseDictionary) insert(raw)
+    }
+
+    /** Called when the backing store changes from outside this engine. */
+    private fun onStoreChanged() {
+        val counts = personal.counts()
+        if (learnedWords.any { it !in counts }) {
+            // A learned word was removed (e.g. "Clear learned words") -> full rebuild.
+            buildTrie(counts)
+        } else {
+            // Only frequencies changed (learn) -> refresh ordering keys in place.
+            counts.forEach { (w, c) -> personalCounts[w] = c }
         }
     }
 
@@ -58,5 +95,13 @@ class TriePredictionEngine(dictionary: List<String>) : PredictionEngine {
         if (w.length < 2) return
         insert(w)
         personalCounts[w] = (personalCounts[w] ?: 0) + 1
+        learnedWords += w
+        personal.bump(w)
+    }
+
+    /** Removes all learned words and reverts to the base dictionary. */
+    fun clearLearned() {
+        personal.clear()
+        buildTrie(emptyMap())
     }
 }

@@ -1,6 +1,6 @@
 package io.loopyluci.keyforge.domain
 
-enum class KeyKind { CHAR, SPACE, ENTER, DELETE, SHIFT, SYMBOLS, EMOJI }
+enum class KeyKind { CHAR, SPACE, ENTER, DELETE, SHIFT, SYMBOLS, PASTE }
 
 data class KeyDef(val label: String, val code: Int, val secondary: String? = null, val kind: KeyKind = KeyKind.CHAR)
 
@@ -10,7 +10,7 @@ object KeyCodes {
     const val DELETE = -3
     const val SHIFT = -4
     const val SYMBOLS = -5
-    const val EMOJI = -6
+    const val PASTE = -7
 }
 
 object Layouts {
@@ -46,6 +46,7 @@ object Layouts {
         val row2 = "@#$%&-+()/".map { charKey(it) }
         val row3 = listOf('=', ':', ';', ',', '.', '?', '!', '\'', '"', '*').map { charKey(it) }
         val row4 = listOf(
+            KeyDef("📋", KeyCodes.PASTE, null, KeyKind.PASTE),
             KeyDef("ABC", KeyCodes.SYMBOLS, null, KeyKind.SYMBOLS),
             KeyDef("space", KeyCodes.SPACE, null, KeyKind.SPACE),
             KeyDef("⏎", KeyCodes.ENTER, null, KeyKind.ENTER)

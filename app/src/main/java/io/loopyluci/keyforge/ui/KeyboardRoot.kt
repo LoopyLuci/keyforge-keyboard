@@ -2,15 +2,14 @@ package io.loopyluci.keyforge.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.semantics.*
@@ -34,7 +33,7 @@ fun KeyboardRoot(viewModel: KeyboardViewModel, modifier: Modifier = Modifier) {
         }
 
         SuggestionStrip(viewModel)
-        KeyGrid(keys = uiState.rows, onKey = viewModel::onKey)
+        KeyGrid(keys = uiState.rows, onKey = viewModel::onKey, viewModel = viewModel)
     }
 }
 
@@ -92,7 +91,7 @@ private fun SuggestionStrip(viewModel: KeyboardViewModel) {
 }
 
 @Composable
-private fun KeyGrid(keys: List<List<KeyDef>>, onKey: (KeyDef) -> Unit) {
+private fun KeyGrid(keys: List<List<KeyDef>>, onKey: (KeyDef) -> Unit, viewModel: KeyboardViewModel) {
     Column {
         keys.forEach { rowKeys ->
             Row(
@@ -102,8 +101,10 @@ private fun KeyGrid(keys: List<List<KeyDef>>, onKey: (KeyDef) -> Unit) {
                 rowKeys.forEach { key ->
                     KeyButton(
                         key = key,
-                        modifier = Modifier.weight(if (key.kind == KeyKind.SPACE) 4.2f else 1f)
-                    ) { onKey(key) }
+                        modifier = Modifier.weight(if (key.kind == KeyKind.SPACE) 4.2f else 1f),
+                        hapticsEnabled = viewModel.hapticsEnabled,
+                        onKey = onKey
+                    ) { viewModel.playClick() }
                 }
             }
         }
@@ -111,12 +112,25 @@ private fun KeyGrid(keys: List<List<KeyDef>>, onKey: (KeyDef) -> Unit) {
 }
 
 @Composable
-private fun KeyButton(key: KeyDef, modifier: Modifier, onClick: () -> Unit) {
+private fun KeyButton(
+    key: KeyDef,
+    modifier: Modifier,
+    hapticsEnabled: Boolean,
+    onKey: (KeyDef) -> Unit,
+    playClick: () -> Unit
+) {
     val isSpecial = key.kind != KeyKind.CHAR
     val containerColor = if (isSpecial) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
+    val view = LocalView.current
 
     Button(
-        onClick = onClick,
+        onClick = {
+            if (hapticsEnabled) {
+                view.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+            }
+            playClick()
+            onKey(key)
+        },
         modifier = modifier.height(56.dp),
         contentPadding = PaddingValues(0.dp),
         colors = ButtonDefaults.buttonColors(
@@ -129,6 +143,7 @@ private fun KeyButton(key: KeyDef, modifier: Modifier, onClick: () -> Unit) {
             KeyKind.DELETE -> "delete"
             KeyKind.ENTER -> "enter"
             KeyKind.SHIFT -> "shift"
+            KeyKind.PASTE -> "paste"
             else -> key.label
         }
         val fontSize = if (key.label.length > 1) 13.sp else 19.sp

@@ -34,11 +34,6 @@
                 android:resource="@xml/method" />
         </service>
 
-        <service
-            android:name=".update.UpdateService"
-            android:exported="false"
-            android:foregroundServiceType="dataSync" />
-
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

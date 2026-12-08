@@ -29,6 +29,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStoreOwner
+import io.loopyluci.keyforge.data.KeyboardPrefs
+import io.loopyluci.keyforge.data.SharedPreferencesPersonalWordStore
 import io.loopyluci.keyforge.domain.KeyCodes
 import io.loopyluci.keyforge.domain.KeyDef
 import io.loopyluci.keyforge.domain.KeyKind
@@ -59,10 +61,6 @@ class KeyboardService : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
         override fun deleteSurroundingText(before: Int, after: Int) {
             currentInputConnection?.deleteSurroundingText(before, after)
         }
-
-        override fun getTextBeforeCursor(length: Int): String? {
-            return currentInputConnection?.getTextBeforeCursor(length, 0)?.toString()
-        }
     }
 
     private val actions = object : KeyboardActions {
@@ -89,8 +87,13 @@ class KeyboardService : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
         } catch (e: Exception) {
             sampleWords
         }
-        TriePredictionEngine(words)
+        val personal = SharedPreferencesPersonalWordStore(
+            getSharedPreferences("keyforge_personal", Context.MODE_PRIVATE)
+        )
+        TriePredictionEngine(words, personal)
     }
+
+    private val prefs by lazy { KeyboardPrefs(application) }
 
     private val viewModel by lazy {
         val factory = object : ViewModelProvider.Factory {
@@ -100,7 +103,8 @@ class KeyboardService : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
                     application = application,
                     connection = textConnection,
                     actions = actions,
-                    engine = predictionEngine
+                    engine = predictionEngine,
+                    prefs = prefs
                 ) as T
             }
         }

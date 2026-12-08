@@ -36,7 +36,8 @@ Open the app's settings to configure:
 - Haptics — keystroke vibration.
 - Key sounds — click/audio feedback on keys.
 - Suggestions — on-screen word suggestions.
-- Learn my words — remember words you type for better suggestions.
+- Learn my words — remember words you type for better suggestions. Learned words are stored on-device and persist across restarts; **Clear learned words** wipes them (and takes effect on the live keyboard immediately).
+- Paste — the 📋 key on the symbols page (after `?123`) inserts the current clipboard text at the cursor.
 
 **Updates**
 - Current version shown, plus the update mode and update controls (below).

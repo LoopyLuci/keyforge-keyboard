@@ -2,46 +2,42 @@ package io.loopyluci.keyforge.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import io.loopyluci.keyforge.domain.PersonalWordStore
 
 class KeyboardPrefs(context: Context) {
     private val prefs: SharedPreferences = context.getSharedPreferences("keyforge_prefs", Context.MODE_PRIVATE)
 
-    var haptics: Boolean = prefs.getBoolean("haptics", true)
-        set(value) {
-            val editor = prefs.edit()
-            editor.putBoolean("haptics", value)
-            editor.apply()
-            field = value
-        }
+    // Read-through getters so toggles take effect live even when the IME
+    // service outlives the Settings screen that changed them.
+    var haptics: Boolean
+        get() = prefs.getBoolean("haptics", true)
+        set(value) { prefs.edit().putBoolean("haptics", value).apply() }
 
-    var sound: Boolean = prefs.getBoolean("sound", false)
-        set(value) {
-            val editor = prefs.edit()
-            editor.putBoolean("sound", value)
-            editor.apply()
-            field = value
-        }
+    var sound: Boolean
+        get() = prefs.getBoolean("sound", false)
+        set(value) { prefs.edit().putBoolean("sound", value).apply() }
 
-    var suggestions: Boolean = prefs.getBoolean("suggestions", true)
-        set(value) {
-            val editor = prefs.edit()
-            editor.putBoolean("suggestions", value)
-            editor.apply()
-            field = value
-        }
+    var suggestions: Boolean
+        get() = prefs.getBoolean("suggestions", true)
+        set(value) { prefs.edit().putBoolean("suggestions", value).apply() }
 
-    var learnPersonal: Boolean = prefs.getBoolean("learnPersonal", true)
-        set(value) {
-            val editor = prefs.edit()
-            editor.putBoolean("learnPersonal", value)
-            editor.apply()
-            field = value
-        }
+    var learnPersonal: Boolean
+        get() = prefs.getBoolean("learnPersonal", true)
+        set(value) { prefs.edit().putBoolean("learnPersonal", value).apply() }
+
+    /** Shared with the live prediction engine so learned words persist and clear. */
+    val personal: PersonalWordStore by lazy {
+        SharedPreferencesPersonalWordStore(
+            context.getSharedPreferences("keyforge_personal", Context.MODE_PRIVATE)
+        )
+    }
 
     fun clearPersonalData() {
-        val editor = prefs.edit()
-        editor.remove("personal_counts")
-        editor.remove("personal_words")
-        editor.apply()
+        personal.clear()
+        // Remove legacy keys from the old in-memory-only implementation.
+        prefs.edit()
+            .remove("personal_counts")
+            .remove("personal_words")
+            .apply()
     }
 }

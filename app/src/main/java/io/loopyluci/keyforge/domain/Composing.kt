@@ -6,7 +6,6 @@ interface TextConnection {
     fun setComposingText(text: CharSequence, cursorOffset: Int)
     fun finishComposingText()
     fun deleteSurroundingText(before: Int, after: Int)
-    fun getTextBeforeCursor(length: Int): String?
 }
 
 interface KeyboardActions {

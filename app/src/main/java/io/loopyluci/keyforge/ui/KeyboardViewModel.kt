@@ -1,7 +1,12 @@
 package io.loopyluci.keyforge.ui
 
 import android.app.Application
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.SoundPool
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -9,6 +14,7 @@ import android.os.ResultReceiver
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
 import androidx.lifecycle.AndroidViewModel
+import io.loopyluci.keyforge.data.KeyboardPrefs
 import io.loopyluci.keyforge.domain.*
 import io.loopyluci.keyforge.voice.VoiceLink
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,7 +35,8 @@ class KeyboardViewModel(
     application: Application,
     connection: TextConnection,
     private val actions: KeyboardActions,
-    private val engine: PredictionEngine
+    private val engine: PredictionEngine,
+    private val prefs: KeyboardPrefs,
 ) : AndroidViewModel(application) {
 
     private val composing = ComposingController(connection)
@@ -37,6 +44,37 @@ class KeyboardViewModel(
     val uiState: StateFlow<KeyboardUiState> = _uiState.asStateFlow()
 
     private var isPassword = false
+
+    private val soundPool: SoundPool? by lazy {
+        runCatching {
+            SoundPool.Builder()
+                .setMaxStreams(4)
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                )
+                .build()
+                .apply {
+                    val id = load(application, io.loopyluci.keyforge.R.raw.keypress, 1)
+                    setOnLoadCompleteListener { _, sampleId, status ->
+                        if (status == 0) loadedId = sampleId
+                    }
+                }
+        }.getOrNull()
+    }
+    private var loadedId = 0
+
+    fun playClick() {
+        if (!prefs.sound) return
+        val pool = soundPool ?: return
+        val id = loadedId
+        if (id != 0) pool.play(id, 1f, 1f, 1, 0, 1f)
+    }
+
+    /** Live-read so a Settings toggle applies to the running keyboard immediately. */
+    val hapticsEnabled: Boolean get() = prefs.haptics
 
     fun onStartInput(attribute: EditorInfo?) {
         composing.reset()
@@ -64,7 +102,7 @@ class KeyboardViewModel(
             }
             KeyKind.SPACE -> {
                 val word = composing.composingWord
-                if (word.isNotEmpty()) engine.learn(word)
+                if (word.isNotEmpty() && prefs.learnPersonal) engine.learn(word)
                 composing.typeChar(' ')
                 refreshState()
             }
@@ -72,10 +110,11 @@ class KeyboardViewModel(
                 val wordToCommit = composing.composingWord
                 if (wordToCommit.isNotEmpty()) {
                     composing.commitWord(wordToCommit)
-                    engine.learn(wordToCommit)
+                    if (prefs.learnPersonal) engine.learn(wordToCommit)
                 }
                 actions.performEnter()
             }
+            KeyKind.PASTE -> paste()
             KeyKind.DELETE -> {
                 composing.deleteBackward()
                 refreshState()
@@ -98,15 +137,27 @@ class KeyboardViewModel(
                     }
                 }
             }
-            KeyKind.EMOJI -> {
-                // Placeholder
-            }
         }
+    }
+
+    private fun paste() {
+        val clip = readClipboard()
+        if (clip.isNullOrBlank()) return
+        if (composing.composingWord.isNotEmpty()) composing.commitWord(composing.composingWord)
+        actions.commitText(clip)
+        refreshState()
+    }
+
+    private fun readClipboard(): String? {
+        val cm = getApplication<Application>().getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+            ?: return null
+        val item = cm.primaryClip?.getItemAt(0) ?: return null
+        return item.coerceToText(getApplication<Application>())?.toString()?.takeIf { it.isNotEmpty() }
     }
 
     fun onSuggestion(word: String) {
         composing.commitWord(word)
-        engine.learn(word)
+        if (prefs.learnPersonal) engine.learn(word)
         refreshState(suggestions = emptyList(), composingText = "")
     }
 
@@ -153,12 +204,13 @@ class KeyboardViewModel(
     }
 
     override fun onCleared() {
+        soundPool?.release()
         super.onCleared()
     }
 
     private fun refreshState(
         rows: List<List<KeyDef>> = _uiState.value.rows,
-        suggestions: List<String> = if (isPassword) emptyList() else engine.candidates(composing.composingWord),
+        suggestions: List<String> = if (isPassword || !prefs.suggestions) emptyList() else engine.candidates(composing.composingWord),
         shiftActive: Boolean = uiState.value.shiftActive,
         symbolsMode: Boolean = uiState.value.symbolsMode,
         composingText: String = composing.composingWord
