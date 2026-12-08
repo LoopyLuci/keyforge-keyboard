@@ -54,6 +54,18 @@ object UpdateManager {
 
     suspend fun check(context: Context, repo: String): UpdateInfo? = withContext(Dispatchers.IO) {
         val currentName = currentVersionName(context)
+        val info = fetchLatest(repo) ?: return@withContext null
+        if (compareVersions(info.versionName, currentName) <= 0) return@withContext null
+        info
+    }
+
+    /** Fetches the latest release's APK info WITHOUT comparing to any installed version.
+     *  Used when checking a different app (e.g. Keyboard offering to install Voice). */
+    suspend fun latestRelease(repo: String): UpdateInfo? = withContext(Dispatchers.IO) {
+        fetchLatest(repo)
+    }
+
+    private suspend fun fetchLatest(repo: String): UpdateInfo? = withContext(Dispatchers.IO) {
         try {
             val conn = java.net.URL(apiUrl(repo)).openConnection() as java.net.HttpURLConnection
             conn.requestMethod = "GET"
@@ -70,7 +82,6 @@ object UpdateManager {
                 ?: return@withContext null
             val tag = json.optString("tag_name", "").removePrefix("v")
             val name = json.optString("name", "").ifBlank { tag }
-            if (compareVersions(name, currentName) <= 0) return@withContext null
             UpdateInfo(
                 versionCode = parseVersionCode(name),
                 versionName = name,
