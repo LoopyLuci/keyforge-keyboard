@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -8,18 +10,40 @@ android {
     namespace = "io.loopyluci.keyforge"
     compileSdk = 35
 
+    // Release signing: read keystore.properties (gitignored) locally, or from
+    // environment variables in CI (KEYSTORE_FILE / KEYSTORE_PASSWORD / KEY_ALIAS / KEY_PASSWORD).
+    val props = Properties().apply {
+        val f = rootProject.file("keystore.properties")
+        if (f.exists()) f.inputStream().use { load(it) }
+    }
+    val storeFileProp = System.getenv("KEYSTORE_FILE") ?: props.getProperty("storeFile")
+    val storePassProp = System.getenv("KEYSTORE_PASSWORD") ?: props.getProperty("storePassword")
+    val aliasProp = System.getenv("KEY_ALIAS") ?: props.getProperty("keyAlias")
+    val keyPassProp = System.getenv("KEY_PASSWORD") ?: props.getProperty("keyPassword")
+
+    signingConfigs {
+        create("release") {
+            if (storeFileProp != null && storePassProp != null && aliasProp != null && keyPassProp != null) {
+                storeFile = rootProject.file(storeFileProp)
+                storePassword = storePassProp
+                keyAlias = aliasProp
+                keyPassword = keyPassProp
+            }
+        }
+    }
+
     defaultConfig {
         applicationId = "io.loopyluci.keyforge"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10
-        versionName = "0.2.8"
+        versionCode = 11
+        versionName = "0.2.9"
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
         }
     }
     compileOptions {
